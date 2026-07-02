@@ -21,11 +21,12 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="onts"
+        name="gestionar-onus"
         options={{
-          title: 'ONTs',
-          tabBarLabel: 'ONTs',
+          title: 'Gestionar ONUs',
+          tabBarLabel: 'ONUs',
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📡</Text>,
+          headerShown: false,
         }}
       />
       <Tabs.Screen
@@ -35,6 +36,10 @@ export default function TabsLayout() {
           tabBarLabel: 'Config',
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>⚙️</Text>,
         }}
+      />
+      <Tabs.Screen
+        name="onts"
+        options={{ href: null }}
       />
     </Tabs>
   );
