@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,17 +11,53 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { eliminarOnu, getInfoSn, InfoSn } from '../../../services/olt.service';
+import { eliminarOnu, getInfoSn, getInfoName, InfoSn } from '../../../services/olt.service';
 import { registerScanCallback } from '../../../services/scanner-callback';
 
 export default function EliminarOnuScreen() {
   const router = useRouter();
+
+  // --- búsqueda por SN ---
   const [sn, setSn] = useState('');
   const [loading, setLoading] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [info, setInfo] = useState<InfoSn | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ success: boolean; texto: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // --- búsqueda por nombre ---
+  const [nameQuery, setNameQuery] = useState('');
+  const [nameLoading, setNameLoading] = useState(false);
+  const [nameResults, setNameResults] = useState<InfoSn[] | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  const buscarPorNombre = async () => {
+    const query = nameQuery.trim();
+    if (query.length < 3) {
+      setNameError('Ingresa al menos 3 caracteres.');
+      return;
+    }
+    setNameLoading(true);
+    setNameResults(null);
+    setNameError(null);
+    try {
+      const data = await getInfoName(query);
+      setNameResults(data);
+    } catch (err: any) {
+      setNameError(err?.response?.data?.error ?? 'No se encontraron resultados.');
+    } finally {
+      setNameLoading(false);
+    }
+  };
+
+  const seleccionarDesdeNombre = (item: InfoSn) => {
+    setInfo(item);
+    setSn(item.sn);
+    setNameQuery('');
+    setNameResults(null);
+    setError(null);
+    setResultado(null);
+  };
 
   const openScanner = () => {
     registerScanCallback((scanned) => {
@@ -81,7 +118,7 @@ export default function EliminarOnuScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
 
-      {/* Búsqueda */}
+      {/* Búsqueda por SN */}
       <View style={styles.card}>
         <Text style={styles.label}>Número de serie (SN)</Text>
         <View style={styles.row}>
@@ -113,7 +150,7 @@ export default function EliminarOnuScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Error de búsqueda */}
+      {/* Error de búsqueda por SN */}
       {error && (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
@@ -130,7 +167,77 @@ export default function EliminarOnuScreen() {
         </View>
       )}
 
-      {/* Datos de la ONU encontrada */}
+      {/* Búsqueda por nombre */}
+      <View style={styles.card}>
+        <Text style={styles.label}>Buscar por nombre</Text>
+        <TextInput
+          style={[styles.input, { marginBottom: 12 }]}
+          value={nameQuery}
+          onChangeText={setNameQuery}
+          placeholder="Nombre del cliente…"
+          placeholderTextColor="#adb5bd"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          editable={!deleting}
+          onSubmitEditing={buscarPorNombre}
+        />
+        <TouchableOpacity
+          style={[styles.searchBtn, (nameLoading || deleting) && styles.btnDisabled]}
+          onPress={buscarPorNombre}
+          disabled={nameLoading || deleting}
+        >
+          {nameLoading
+            ? <ActivityIndicator color="#fff" />
+            : <Text style={styles.searchBtnText}>🔍 Buscar por nombre</Text>
+          }
+        </TouchableOpacity>
+      </View>
+
+      {/* Error nombre */}
+      {nameError && (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{nameError}</Text>
+        </View>
+      )}
+
+      {/* Sin resultados */}
+      {nameResults !== null && nameResults.length === 0 && (
+        <View style={styles.emptyBox}>
+          <Text style={styles.emptyText}>Sin resultados para "{nameQuery}"</Text>
+        </View>
+      )}
+
+      {/* Resultados por nombre — tap carga la ONU para eliminar */}
+      {nameResults && nameResults.length > 0 && (
+        <FlatList
+          data={nameResults}
+          keyExtractor={(item) => item.sn}
+          scrollEnabled={false}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.resultCard}
+              onPress={() => seleccionarDesdeNombre(item)}
+              disabled={deleting}
+            >
+              <View style={styles.resultCardRow}>
+                <View style={styles.resultCardInfo}>
+                  <Text style={styles.resultName}>{item.name}</Text>
+                  <Text style={styles.resultMeta}>{item.user}</Text>
+                  <Text style={styles.resultMeta}>SN: {item.sn}</Text>
+                </View>
+                <View style={[styles.sheetChip, item.sheet === 'fibra_ma' ? styles.chipMa : styles.chipFibra]}>
+                  <Text style={styles.sheetChipText}>
+                    {item.sheet === 'fibra_ma' ? 'Fibra MA' : 'Fibra'}
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
+        />
+      )}
+
+      {/* Datos de la ONU encontrada + botón eliminar */}
       {info && (
         <View style={styles.card}>
           <View style={styles.infoHeader}>
@@ -223,18 +330,40 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',
+    marginTop: 4,
   },
   btnDisabled: { opacity: 0.65 },
   searchBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
 
+  spinner: { marginTop: 10 },
+
   errorBox: { backgroundColor: '#f8d7da', borderRadius: 10, padding: 14, marginBottom: 12 },
   errorText: { color: '#842029', fontSize: 13 },
+
+  emptyBox: { backgroundColor: '#fff3cd', borderRadius: 10, padding: 14, marginBottom: 12 },
+  emptyText: { color: '#856404', fontSize: 13 },
 
   resultadoBox: { borderRadius: 10, padding: 14, marginBottom: 12 },
   resultadoOk:  { backgroundColor: '#d1e7dd' },
   resultadoErr: { backgroundColor: '#f8d7da' },
   resultadoTitle: { fontSize: 14, fontWeight: '700', marginBottom: 4 },
   resultadoText:  { fontSize: 13 },
+
+  resultCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  resultCardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  resultCardInfo: { flex: 1, marginRight: 12 },
+  resultName: { fontSize: 14, fontWeight: '700', color: '#212529', marginBottom: 2 },
+  resultMeta: { fontSize: 12, color: '#6c757d' },
 
   infoHeader: {
     flexDirection: 'row',
@@ -250,8 +379,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   sheetChip: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 },
-  chipFibra: { backgroundColor: '#d1e7dd' },
-  chipMa:    { backgroundColor: '#fff3cd' },
+  chipFibra: { backgroundColor: '#cfe2ff' },
+  chipMa:    { backgroundColor: '#d1e7dd' },
   sheetChipText: { fontSize: 12, fontWeight: '700' },
 
   dataRow: {

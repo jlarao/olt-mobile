@@ -44,6 +44,11 @@ export async function getInfoSn(sn: string): Promise<InfoSn> {
   return data;
 }
 
+export async function getInfoName(query: string): Promise<InfoSn[]> {
+  const { data } = await api.get<InfoSn[]>(`/api/info-name/${encodeURIComponent(query)}`);
+  return data;
+}
+
 export async function altaOnt(params: AltaOntParams): Promise<AltaOntResponse> {
   const { data } = await api.post<AltaOntResponse>('/api/alta-ont', params);
   return data;
@@ -57,5 +62,31 @@ export interface EliminarOntResponse {
 
 export async function eliminarOnu(sn: string, olt: string): Promise<EliminarOntResponse> {
   const { data } = await api.post<EliminarOntResponse>('/api/eliminar-onu', { sn, olt });
+  return data;
+}
+
+export interface AcsInfo {
+  conn_status: string | null;
+  external_ip: string | null;
+  gpon_fresh: boolean;
+  id: string;
+  last_inform: string;
+  manufacturer: string;
+  model: string;
+  oui: string;
+  pppoe_user: string;
+  registered: string;
+  rx_power: number | null;
+  serial: string;
+  tags: string[];
+  tx_power: number | null;
+  vlan: number | null;
+  vp_txpower: string;
+}
+
+export async function getAcsInfo(sn: string): Promise<AcsInfo> {
+  const { data } = await api.get<AcsInfo>(`/buscar-acs/${encodeURIComponent(sn)}`, {
+    timeout: 25000,
+  });
   return data;
 }
